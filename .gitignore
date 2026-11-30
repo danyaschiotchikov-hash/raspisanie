@@ -42,3 +42,26 @@ server-data/
 *.key
 local-data/
 server-data/
+
+# Work documents, backups and personal-data exports require explicit review
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.csv
+*.pdf
+*.sqlite
+*.sqlite3
+*.db
+*.sql
+*.dump
+*.bak
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+*.pem
+private/
+confidential/
+Работа/
