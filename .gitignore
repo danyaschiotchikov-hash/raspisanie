@@ -19,3 +19,26 @@ site/app/
 local-data/
 # от прежней версии с отдельным сервером
 server-data/
+
+# Private signing material and credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
+
+# Credentials must stay outside version control
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+local-data/
+server-data/

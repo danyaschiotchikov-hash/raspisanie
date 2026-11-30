@@ -25,10 +25,10 @@ android {
     // Постоянный ключ подписи: без него каждое обновление требовало бы удалять приложение
     signingConfigs {
         release {
-            storeFile file('release.jks')
-            storePassword 'raspisanie'
-            keyAlias 'raspisanie'
-            keyPassword 'raspisanie'
+            storeFile file(System.getenv('ANDROID_KEYSTORE_PATH') ?: 'missing-keystore')
+            storePassword System.getenv('ANDROID_STORE_PASSWORD')
+            keyAlias System.getenv('ANDROID_KEY_ALIAS')
+            keyPassword System.getenv('ANDROID_KEY_PASSWORD')
         }
     }
 

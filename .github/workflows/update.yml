@@ -17,7 +17,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  secret-scan:
+    uses: ./.github/workflows/secret-scan.yml
   build:
+    needs: secret-scan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -71,41 +74,51 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Сайт: $url"
 
-      - name: Готовый APK из кэша
-        id: apk
-        uses: actions/cache@v4
-        with:
-          path: site/app/raspisanie.apk
-          key: apk-v1-${{ hashFiles('android/**') }}-${{ steps.site.outputs.url }}
+      # The previously committed signing key is compromised. Never restore cached APKs.
+      - name: Remove APK signed with exposed key
+        run: rm -rf site/app
+
+      - name: Check private Android signing configuration
+        id: signing
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Android publishing disabled until a new private signing key is configured"
+          fi
 
       - uses: actions/setup-java@v4
-        if: steps.apk.outputs.cache-hit != 'true'
+        if: steps.signing.outputs.ready == 'true'
         with:
           distribution: temurin
           java-version: "17"
 
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.apk.outputs.cache-hit != 'true'
+        if: steps.signing.outputs.ready == 'true'
         with:
           gradle-version: "8.9"
 
-      - name: Собрать Android-приложение с виджетом
-        id: android
-        if: steps.apk.outputs.cache-hit != 'true'
-        continue-on-error: true
+      - name: Build Android with private signing key
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SITE_URL: ${{ steps.site.outputs.url }}
         run: |
-          set -o pipefail
-          gradle -p android assembleRelease --no-daemon \
-            -PsiteUrl="${{ steps.site.outputs.url }}" -PversionCode=${{ github.run_number }} 2>&1 | tee build.log
+          umask 077
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          gradle -p android assembleRelease --no-daemon -PsiteUrl="$SITE_URL" -PversionCode="$GITHUB_RUN_NUMBER"
           mkdir -p site/app
           cp android/app/build/outputs/apk/release/app-release.apk site/app/raspisanie.apk
-
-      - name: Ошибки сборки Android
-        if: steps.android.outcome == 'failure'
-        run: |
-          grep -E "error:|e: |\.java:[0-9]+|What went wrong|Could not|FAILED|Exception" build.log | head -40 | while IFS= read -r line; do
-            echo "::error::${line}"
-          done
 
       - name: Проверить изменения учебного отдела
         run: python backend.py check site/data/feed.json
